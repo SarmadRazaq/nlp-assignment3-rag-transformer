@@ -4,7 +4,7 @@ An **encoder → retrieval → decoder** system built entirely from scratch in P
 
 | Stage | What it does |
 |---|---|
-| **A. Encoder** | Multi-task Transformer encoder: 3-class sentiment + *helpfulness* (derived task) + a 256-d review embedding |
+| **A. Encoder** | Multi-task Transformer encoder: 3-class sentiment + *helpfulness* (derived task) + a 128-d review embedding (d_model of the tuned encoder) |
 | **B. Retrieval** | Exact cosine top-k search over the saved training-set embeddings |
 | **C. Decoder** | Causal (GPT-style) Transformer that generates a 1-2 sentence explanation from `review + predicted labels + top-k retrieved reviews` |
 
@@ -29,4 +29,4 @@ report/                          # written report
 3. Open `i24-7709-NLP-Assignment3.ipynb` and **Restart & Run All**.
    Set `RUN_TUNING = False` to skip the sweeps (the logs are loaded from `results/`), and `TRAIN = False` to load the weights from `models/`.
 
-Tests: `python -m pytest`. Rebuild the notebook after editing `src/` or `scripts/cells/`: `python scripts/build_notebook.py`.
+Tests: `python -m pytest`. Rebuild the report from `results/`: `python scripts/build_report.py` (needs `python-docx`). Rebuild the notebook after editing `src/` or `scripts/cells/`: `python scripts/build_notebook.py`.
