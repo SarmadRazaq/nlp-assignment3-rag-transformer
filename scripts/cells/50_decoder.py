@@ -258,7 +258,9 @@ gen_summary.to_csv(RESULTS_DIR / "generation_metrics.csv")
 display(gen_summary.round(4))
 
 ablation = ppl_df.set_index("system").iloc[:2].copy()
-ablation[["rougeL", "bleu4", "label_consistency", "grounding"]] = gen_summary[["rougeL", "bleu4", "label_consistency", "grounding"]].values
+gen_cols = ["rougeL", "bleu4", "label_consistency", "grounding"]
+# align by name, not position: gen_summary is sorted alphabetically (No retrieval first)
+ablation[gen_cols] = gen_summary.loc[["RAG (top-3)", "No retrieval"], gen_cols].values
 ablation.to_csv(RESULTS_DIR / "rag_ablation.csv")
 print("RAG ablation (test set):")
 display(ablation.round(4))
@@ -281,8 +283,11 @@ def show_example(i):
     print(f"  BASELINE : {g['base']}\n")
 
 
-sel = list(gen_idx[:4])
-wrong = [i for i in gen_idx if enc_out["test"]["sent_pred"][i] != test_df["sentiment"].iloc[i]]
-neutral = [i for i in gen_idx if test_df["sentiment"].iloc[i] == 1]
-for i in sel + wrong[:1] + neutral[:1]:
+# six distinct examples: one correctly classified review per sentiment class, then the first
+# misclassified ones (the explanation should follow the *predicted* label)
+sent_pred_test = enc_out["test"]["sent_pred"]
+correct = [i for i in gen_idx if sent_pred_test[i] == test_df["sentiment"].iloc[i]]
+sel = [next(i for i in correct if test_df["sentiment"].iloc[i] == c) for c in range(3)]
+sel += [i for i in gen_idx if sent_pred_test[i] != test_df["sentiment"].iloc[i] and i not in sel][:3]
+for i in sel:
     show_example(i)
