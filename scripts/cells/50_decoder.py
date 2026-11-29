@@ -14,7 +14,9 @@
 # <w2> . <helpfulness sentence> .` For training and validation the gold labels are used. On the
 # test set the references are built from the **encoder's predicted labels**, because the brief asks
 # for an explanation of *the predicted sentiment*. The explanation must therefore stay consistent
-# with the label in the prompt, even when the encoder is wrong.
+# with the label in the prompt, even when the encoder is wrong. To train exactly that behaviour,
+# **30% of training prompts carry the encoder's predicted labels** (with the reference built from
+# those labels) and 70% carry gold labels. Validation keeps gold labels.
 #
 # **Retrieval is never used to build a reference**, so the RAG decoder and the no-retrieval
 # baseline are scored against identical targets. Any gain from retrieval comes from the context,
@@ -29,8 +31,8 @@
 # ```
 # Each retrieved example is its *title + ":" + text*, truncated to 32 tokens, and is prefixed by
 # its (gold, training-set) sentiment. The baseline uses `<ctx> <none>` in place of the examples.
-# Training uses teacher forcing with gold labels. At test time the encoder's predictions are
-# inserted, which is the real pipeline. Loss covers only the explanation tokens (prompt positions
+# Training uses teacher forcing with the 70/30 gold/predicted label mix above. At test time the
+# encoder's predictions are inserted, which is the real pipeline. Loss covers only the explanation tokens (prompt positions
 # are masked with -100, unit-tested).
 
 # %%
@@ -50,8 +52,19 @@ def make_references(d, sent_labels, help_labels, cfg=PCFG):
 
 gold = {k: (d["sentiment"].values, d["helpful"].values) for k, d in [("train", train_df), ("val", val_df), ("test", test_df)]}
 pred_test = (enc_out["test"]["sent_pred"], enc_out["test"]["help_pred"])
+
+# Training labels: for a random PRED_MIX share of training reviews the prompt carries the encoder's
+# *predicted* labels (and the reference explains those labels), the rest keep gold labels. At test time
+# the decoder only ever sees predicted labels, so it should learn to follow the label it is given.
+PRED_MIX = 0.3
+use_pred = np.random.RandomState(SEED).rand(len(train_df)) < PRED_MIX
+train_labels = (np.where(use_pred, enc_out["train"]["sent_pred"], gold["train"][0]),
+                np.where(use_pred, enc_out["train"]["help_pred"], gold["train"][1]))
+print(f"training prompts with predicted labels: {use_pred.mean():.1%}; of those, sentiment differs from gold in "
+      f"{(train_labels[0] != gold['train'][0])[use_pred].mean():.1%}")
+prompt_labels = {"train": train_labels, "val": gold["val"], "test": gold["test"]}
 for k, d in [("train", train_df), ("val", val_df), ("test", test_df)]:
-    d["ref_tokens"] = make_references(d, *gold[k])
+    d["ref_tokens"] = make_references(d, *prompt_labels[k])
     d["reference"] = d["ref_tokens"].map(" ".join)
 test_df["ref_tokens_pred"] = make_references(test_df, *pred_test)
 test_df["reference_pred"] = test_df["ref_tokens_pred"].map(" ".join)
@@ -81,8 +94,8 @@ def make_pairs(d, retrieved_ids, sent_labels, help_labels, ref_col="ref_tokens",
 
 def make_lm_sets(cfg=PCFG):
     splits = [("train", train_df), ("val", val_df), ("test", test_df)]
-    sets = {"rag": {k: make_pairs(d, ret_ids[k], *gold[k], cfg=cfg) for k, d in splits},
-            "base": {k: make_pairs(d, None, *gold[k], cfg=cfg) for k, d in splits}}
+    sets = {"rag": {k: make_pairs(d, ret_ids[k], *prompt_labels[k], cfg=cfg) for k, d in splits},
+            "base": {k: make_pairs(d, None, *prompt_labels[k], cfg=cfg) for k, d in splits}}
     sets["rag"]["test_pred"] = make_pairs(test_df, ret_ids["test"], *pred_test, ref_col="ref_tokens_pred", cfg=cfg)
     sets["base"]["test_pred"] = make_pairs(test_df, None, *pred_test, ref_col="ref_tokens_pred", cfg=cfg)
     rand_ids = np.random.RandomState(SEED).randint(0, len(train_df), ret_ids["test"].shape)
@@ -233,7 +246,7 @@ def explain_one(variant, i, sent, helpful, split="test", penalty=1.0):
 
 # repetition penalty, tuned on 200 validation reviews (RAG decoder, gold labels, ROUGE-L vs reference).
 # It only touches tokens the decoder has already generated, e.g. the duplicated keyword in "mentions cord and cord".
-val_idx = np.random.RandomState(SEED).choice(len(val_df), 200, replace=False)
+val_idx = np.random.RandomState(SEED).choice(len(val_df), min(200, len(val_df)), replace=False)
 pen_rows = []
 for pen in (1.0, 1.2, 1.5, 2.0):
     hyps = [explain_one("rag", i, val_df["sentiment"].iloc[i], val_df["helpful"].iloc[i], "val", pen)[0] for i in val_idx]
@@ -307,7 +320,7 @@ def show_example(i):
 # misclassified ones (the explanation should follow the *predicted* label)
 sent_pred_test = enc_out["test"]["sent_pred"]
 correct = [i for i in gen_idx if sent_pred_test[i] == test_df["sentiment"].iloc[i]]
-sel = [next(i for i in correct if test_df["sentiment"].iloc[i] == c) for c in range(3)]
+sel = [i for i in (next((i for i in correct if test_df["sentiment"].iloc[i] == c), None) for c in range(3)) if i is not None]
 sel += [i for i in gen_idx if sent_pred_test[i] != test_df["sentiment"].iloc[i] and i not in sel][:3]
 for i in sel:
     show_example(i)
