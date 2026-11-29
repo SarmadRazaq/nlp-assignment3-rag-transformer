@@ -47,7 +47,7 @@ def load_cells(path):
 
 
 # --smoke: shrink data/epochs so the whole notebook can be dry-run in minutes (CPU ok)
-SMOKE_SUBS = [("per_category=12000", "per_category=400"), ("epochs=15", "epochs=1"),
+SMOKE_SUBS = [("per_category=14000", "per_category=400"), ("epochs=15", "epochs=1"),
               ("epochs=12", "epochs=1"), ("epochs=4)", "epochs=1)"), ("epochs=3)", "epochs=1)"),
               ("N_GEN = 500", "N_GEN = 6"), ("min_count=20", "min_count=2"),
               ("for name, change in ENC_SWEEP:", "for name, change in ENC_SWEEP[:2]:"),
