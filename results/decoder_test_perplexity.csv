@@ -1,0 +1,4 @@
+system,test ppl (gold labels),test ppl (predicted labels)
+RAG (top-3 retrieved),1.2028784124981953,1.1868361591804841
+No retrieval (baseline),1.2205188642646774,1.204243511155814
+RAG decoder + random context,1.2065719276595495,

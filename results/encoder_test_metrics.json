@@ -1,0 +1,73 @@
+{
+  "test_sentiment_accuracy": 0.6559318896909124,
+  "test_sentiment_macro_f1": 0.629710824077391,
+  "test_helpful_accuracy": 0.6092911345548769,
+  "test_helpful_macro_f1": 0.6068930433501383,
+  "majority_baseline_sentiment_accuracy": 0.45030538589672403,
+  "majority_baseline_helpful_accuracy": 0.5087914121784194,
+  "sentiment_report": {
+    "negative": {
+      "precision": 0.6986206896551724,
+      "recall": 0.6253086419753087,
+      "f1-score": 0.6599348534201954,
+      "support": 1620.0
+    },
+    "neutral": {
+      "precision": 0.4594972067039106,
+      "recall": 0.4874074074074074,
+      "f1-score": 0.47304097771387493,
+      "support": 1350.0
+    },
+    "positive": {
+      "precision": 0.742959143197144,
+      "recall": 0.7698314837648993,
+      "f1-score": 0.7561566410981025,
+      "support": 2433.0
+    },
+    "accuracy": 0.6559318896909124,
+    "macro avg": {
+      "precision": 0.6336923465187424,
+      "recall": 0.6275158443825384,
+      "f1-score": 0.629710824077391,
+      "support": 5403.0
+    },
+    "weighted avg": {
+      "precision": 0.6588388565038515,
+      "recall": 0.6559318896909124,
+      "f1-score": 0.6565665167955083,
+      "support": 5403.0
+    }
+  },
+  "helpful_report": {
+    "not helpful": {
+      "precision": 0.642921146953405,
+      "recall": 0.5220080029101491,
+      "f1-score": 0.5761895201766714,
+      "support": 2749.0
+    },
+    "helpful": {
+      "precision": 0.5856196783349101,
+      "recall": 0.6996985681989449,
+      "f1-score": 0.6375965665236052,
+      "support": 2654.0
+    },
+    "accuracy": 0.6092911345548769,
+    "macro avg": {
+      "precision": 0.6142704126441576,
+      "recall": 0.610853285554547,
+      "f1-score": 0.6068930433501383,
+      "support": 5403.0
+    },
+    "weighted avg": {
+      "precision": 0.6147741734732115,
+      "recall": 0.6092911345548769,
+      "f1-score": 0.6063531886950431,
+      "support": 5403.0
+    }
+  },
+  "per_category_sentiment_acc": {
+    "Beauty": 0.6501943364797335,
+    "Cell_Phones": 0.6624097723486951,
+    "Sports": 0.6551915602443087
+  }
+}

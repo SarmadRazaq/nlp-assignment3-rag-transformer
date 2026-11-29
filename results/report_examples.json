@@ -1,0 +1,56 @@
+[
+ {
+  "header": "[Sports] 1★ gold=negative/not helpful pred=negative/not helpful",
+  "review": "\"THE PICTURED ITEM IS NOT WHAT HYOU GET, AND NOT EVEN A \"SORRY, WE'LL SHIP THE RIGHT ONES OUT IMMEDIATELY\"\": This items is not as it appears......I ordered two of these because of shape and the outside storage pockets for addition…",
+  "retrieved": "[negative] \"The WORST investment I have made for my network to date.\" | [negative] \"Battery Life, because you have no signal\" | [negative] \"Really not good\"",
+  "reference": "the review is negative because the customer says \" the pictured item is not what hyou get , and not even a \" sorry , we'll ship the right \" and mentions received and ordered . it is probably not very helpful to other shoppers .",
+  "rag": "the review is negative because the customer says \" the pictured item is not what get , and not even a \" sorry , we'll ship , we'll \" and mentions sorry and received . it is probably not very helpful to other shoppers .",
+  "baseline": "the review is negative because the customer says \" the pictured item is not what get , and not even a \" sorry , mentions ship and received . it is probably not very helpful to other shoppers .",
+  "comment": "Correct and fully label-consistent. Both systems copy the title, but they drop the misspelled 'hyou', which is outside the vocabulary. RAG picks up 'sorry' from the title as a keyword, which is plausible but not the reference word."
+ },
+ {
+  "header": "[Beauty] 3★ gold=neutral/helpful pred=neutral/helpful",
+  "review": "\"Not as good as I thought\": I'm 31, slightly sensitive skin (very pale), doing what I can to fight fine lines and keep deep wrinkles at bay (preventitive care, basically), and I'm not one to use retinols (although I tried ROC deep…",
+  "retrieved": "[neutral] \"Doesn't provide great hold\" | [neutral] \"I love most MSR gear, but if I'd have seen it, I wouldn't have bought it\" | [neutral] \"Fantastic sling bag, but over designed to death\"",
+  "reference": "the review is neutral because the customer says \" not as good as i thought \" and mentions decent and pale . the detailed feedback makes it likely helpful to other shoppers .",
+  "rag": "the review is neutral because the customer says \" not as good as i thought \" and mentions decent and pale . the detailed feedback makes it likely helpful to other shoppers .",
+  "baseline": "the review is neutral because the customer says \" not as good as i thought \" and mentions decent and probably . the detailed feedback makes it likely helpful to other shoppers .",
+  "comment": "Neutral case: RAG reproduces the reference exactly ('decent' and 'pale'), while the baseline substitutes the uninformative 'probably'. The three retrieved neutral reviews ('Didn't hate it, but…') point to hedged vocabulary."
+ },
+ {
+  "header": "[Sports] 5★ gold=positive/not helpful pred=positive/helpful",
+  "review": "\"Okuma Trio - a really good reel at a great price\": This reel is great, and for the price it's really hard to beat. Used it a few times already, and although I haven't pulled in any monsters it has handled very well with 4-6 lbs f…",
+  "retrieved": "[positive] \"Exactly as advertised.\" | [positive] \"Natural Self Tanner and Great Scent\" | [positive] \"It is what it is\"",
+  "reference": "the review is positive because the customer says \" okuma trio - a really good reel at a great price \" and mentions beat and great . the detailed feedback makes it likely helpful to other shoppers .",
+  "rag": "the review is positive because the customer says \" trio - a really good reel at a great price \" and mentions beat and great . the detailed feedback makes it likely helpful to other shoppers .",
+  "baseline": "the review is positive because the customer says \" trio - a really good reel at a great price \" and mentions beat and best . the detailed feedback makes it likely helpful to other shoppers .",
+  "comment": "Fluent and grounded. Both drop 'okuma' (a rare brand name). RAG gets both keywords right. The baseline swaps 'great' for 'best', a word that is not in the review (a small hallucination)."
+ },
+ {
+  "header": "[Cell_Phones] 4★ gold=positive/helpful pred=neutral/helpful",
+  "review": "\"Pretty decent on Note 2\": This is the case I use now, despite owning two others ... a slimline white one and a similar one to this but without a kickstand. I wouldn't necessarily trust this case to save my Note 2 from a major dro…",
+  "retrieved": "[neutral] \"Great phone for email only - if you have reception\" | [neutral] \"There are better fire steal options\" | [neutral] \"Didn't hate it, but didn't love it either\"",
+  "reference": "the review is neutral because the customer says \" pretty decent on note 2 \" and mentions necessarily and despite . the detailed feedback makes it likely helpful to other shoppers .",
+  "rag": "the review is neutral because the customer says \" pretty decent on note 2 \" and mentions necessarily and issue . the detailed feedback makes it likely helpful to other shoppers .",
+  "baseline": "the review is neutral because the customer says \" pretty decent on note 2 \" and mentions necessarily and pros . the detailed feedback makes it likely helpful to other shoppers .",
+  "comment": "Encoder error (gold positive, predicted neutral). The explanation correctly follows the predicted label, and retrieval returns three neutral reviews, which reinforce the wrong prediction instead of correcting it."
+ },
+ {
+  "header": "[Sports] 4★ gold=positive/helpful pred=negative/helpful",
+  "review": "\"essential for clean tasting water\": Katadyn Activated Carbon Filter cartridge overall 4 stars. Something should be done about that bottle and hose in the photo. They are not included!!!!Simply put, it works to improve the taste o…",
+  "retrieved": "[negative] \"Bailout Tool At Best\" | [negative] \"5.5% + Octinoxate...\" | [positive] \"Straight Shooter\"",
+  "reference": "the review is negative because the customer says \" essential for clean tasting water \" and mentions hose and cartridge . the detailed feedback makes it likely helpful to other shoppers .",
+  "rag": "the review is neutral because the customer says \" essential for clean tasting water \" and mentions stars and taiwan . the detailed feedback makes it likely helpful to other shoppers .",
+  "baseline": "the review is neutral because the customer says \" essential for clean tasting water \" and mentions stars and notice . the detailed feedback makes it likely helpful to other shoppers .",
+  "comment": "Failure case: the predicted label is negative, but both decoders write 'neutral'. The positive title outweighed the label token, so these outputs are among the label-inconsistent minority. RAG also produces 'taiwan', a hallucinated keyword that is in neither the review nor the context."
+ },
+ {
+  "header": "[Cell_Phones] 2★ gold=negative/not helpful pred=neutral/not helpful",
+  "review": "\"It ok\": This cord is ok to charge a ipod not an iphone will be to scnog to power it up.…",
+  "retrieved": "[neutral] \"ok not great\" | [negative] \"make up brushes\" | [neutral] \"Case\"",
+  "reference": "the review is neutral because the customer says \" it ok \" and mentions cord and ipod . it is probably not very helpful to other shoppers .",
+  "rag": "the review is neutral because the customer says \" it ok \" and mentions cord and cord . it is probably not very helpful to other shoppers .",
+  "baseline": "the review is neutral because the customer says \" it ok \" and mentions cord and cord . it is probably not very helpful to other shoppers .",
+  "comment": "Short review: both systems repeat 'cord' (no repetition penalty under greedy decoding). The explanation follows the predicted neutral label although the review is a 2-star complaint."
+ }
+]
