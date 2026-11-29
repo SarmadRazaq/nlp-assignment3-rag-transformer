@@ -4,7 +4,7 @@ An **encoder → retrieval → decoder** system built entirely from scratch in P
 
 | Stage | What it does |
 |---|---|
-| **A. Encoder** | Multi-task Transformer encoder: 3-class sentiment + *helpfulness* (derived task) + a 128-d review embedding (d_model of the tuned encoder) |
+| **A. Encoder** | Multi-task Transformer encoder: 3-class sentiment + *helpfulness* (derived task) + a 256-d review embedding (d_model of the tuned encoder) |
 | **B. Retrieval** | Exact cosine top-k search over the saved training-set embeddings |
 | **C. Decoder** | Causal (GPT-style) Transformer that generates a 1-2 sentence explanation from `review + predicted labels + top-k retrieved reviews` |
 

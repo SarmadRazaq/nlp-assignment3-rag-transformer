@@ -219,7 +219,8 @@ display(ppl_df.round(3))
 # %% [markdown]
 # ### 6.6 Generation quality (full pipeline: predicted labels, greedy decoding with a tuned repetition penalty)
 # Decoding is greedy. A repetition penalty on already-generated tokens is first tuned on validation
-# (it targets duplicated keywords such as "mentions cord and cord"). The metrics below are computed on 500 test reviews. **ROUGE-L / BLEU-4** measure overlap with
+# (it targets duplicated keywords such as "mentions cord and cord"); the strongest penalty within 0.001 of
+# the best validation ROUGE-L is kept. The metrics below are computed on 500 test reviews. **ROUGE-L / BLEU-4** measure overlap with
 # the reference explanation. **Label consistency** is the share of explanations that state the
 # predicted sentiment. **Title recall** is the share of reference-title tokens reproduced.
 # **Grounding** is the share of generated content words that occur in the review or the retrieved
@@ -259,7 +260,9 @@ for pen in (1.0, 1.2, 1.5, 2.0):
 pen_df = pd.DataFrame(pen_rows)
 pen_df.to_csv(RESULTS_DIR / "decoding_penalty_tuning.csv", index=False)
 display(pen_df.round(4))
-REP_PENALTY = float(pen_df.loc[pen_df["val_rougeL"].idxmax(), "repetition_penalty"])
+# ROUGE-L is nearly flat for mild penalties, so take the strongest penalty that stays within 0.001 of the
+# best validation ROUGE-L: it removes repetition at no measurable cost in overlap with the reference.
+REP_PENALTY = float(pen_df.loc[pen_df["val_rougeL"] >= pen_df["val_rougeL"].max() - 1e-3, "repetition_penalty"].max())
 print("chosen repetition penalty:", REP_PENALTY)
 
 gen_rows = []
