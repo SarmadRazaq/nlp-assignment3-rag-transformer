@@ -1,9 +1,10 @@
 """Build report/i24-7709-NLP-Assignment3-Report.docx from the saved results.
 
 Every number in the report is read from results/, so the report always matches the notebook run.
-Usage: python scripts/build_report.py   (needs python-docx and pandas)
+Usage: python scripts/build_report.py [out.docx]   (needs python-docx and pandas)
 """
 import json
+import sys
 from pathlib import Path
 
 import pandas as pd
@@ -13,7 +14,7 @@ from docx.shared import Cm, Pt
 
 ROOT = Path(__file__).resolve().parents[1]
 RES = ROOT / "results"
-OUT = ROOT / "report" / "i24-7709-NLP-Assignment3-Report.docx"
+OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "report" / "i24-7709-NLP-Assignment3-Report.docx"
 
 enc_tune = pd.read_csv(RES / "encoder_tuning.csv")
 enc_hist = pd.read_csv(RES / "encoder_history.csv")
@@ -25,12 +26,13 @@ dec_rag = pd.read_csv(RES / "decoder_rag_history.csv")
 dec_base = pd.read_csv(RES / "decoder_base_history.csv")
 ppl = pd.read_csv(RES / "decoder_test_perplexity.csv").set_index("system")
 gen = pd.read_csv(RES / "generation_metrics.csv").set_index("variant")
+pen = pd.read_csv(RES / "decoding_penalty_tuning.csv")
 examples = json.loads((RES / "report_examples.json").read_text(encoding="utf-8"))
 
 doc = Document()
 sec = doc.sections[0]
 sec.left_margin = sec.right_margin = Cm(1.6)
-sec.top_margin = sec.bottom_margin = Cm(1.4)
+sec.top_margin = sec.bottom_margin = Cm(1.2)
 st = doc.styles["Normal"]
 st.font.name, st.font.size = "Calibri", Pt(9.5)
 st.paragraph_format.space_after = Pt(3)
@@ -100,7 +102,7 @@ f4 = lambda x: f"{x:.4f}"
 h = doc.add_heading("NLP Assignment 3: A From-Scratch Encoder → Retrieval → Decoder (RAG) Pipeline", level=0)
 h.runs[0].font.size = Pt(16)
 para("DS-5007 Natural Language Processing · Roll no. i24-7709 · "
-     "Code: i24-7709-NLP-Assignment3.ipynb (library code in src/ragpipe, 32 unit tests)", size=9, italic=True)
+     "Code: i24-7709-NLP-Assignment3.ipynb (library code in src/ragpipe, 34 unit tests)", size=9, italic=True)
 
 # ---------------------------------------------------------------- 1. system design
 doc.add_heading("1. System design and methodology", level=1)
@@ -108,8 +110,8 @@ para("The system has three stages that run as one pipeline, all implemented from
      "weights are used, and none of nn.Transformer, nn.MultiheadAttention or nn.TransformerEncoder. Attention, "
      "masking, positional embeddings, pre-LayerNorm blocks, generation and the BLEU/ROUGE metrics are all custom code.")
 bullet(" a multi-task Transformer encoder reads a review and outputs (i) 3-class sentiment, (ii) a derived "
-       "helpfulness label, and (iii) a fixed 128-d review embedding (masked mean pooling).", "Part A, Encoder:")
-bullet(" the embeddings of all 25,197 training reviews are stored (results/train_embeddings.npy). A test review's "
+       "helpfulness label, and (iii) a fixed 256-d review embedding (masked mean pooling).", "Part A, Encoder:")
+bullet(" the embeddings of all 29,399 training reviews are stored (results/train_embeddings.npy). A test review's "
        "embedding is the query, and the top-k training reviews by cosine similarity are retrieved (k configurable, k = 3).",
        "Part B, Retrieval:")
 bullet(" a causal (GPT-style) Transformer receives [title | review | predicted sentiment | predicted helpfulness | "
@@ -121,12 +123,14 @@ para("All final outputs were produced in one top-to-bottom notebook run on an AW
 # ---------------------------------------------------------------- 2. data + preprocessing
 doc.add_heading("2. Dataset and preprocessing", level=1)
 para("Three categories of the Amazon 5-core data were used: Beauty, Cell Phones & Accessories, and Sports & Outdoors. "
-     "12,000 reviews were sampled per category (36,000 total). Only reviews with at least 2 helpfulness votes enter "
+     "14,000 reviews were sampled per category (42,000 total). Only reviews with at least 2 helpfulness votes enter "
      "the pool, so that the derived label is backed by real reader feedback. Sentiment quotas (30% negative, 25% neutral, "
      "45% positive) counter the roughly 70% positive skew of the raw data, which would otherwise leave the neutral class "
-     "almost unlearnable. Duplicate texts are dropped. The data is split 70/15/15 (25,197 / 5,400 / 5,403), stratified on "
+     "almost unlearnable. Cell Phones has only 3,244 eligible neutral reviews, so its 256-review neutral shortfall is "
+     "filled with negative and positive reviews. Duplicate texts are dropped. The data is split 70/15/15 "
+     "(29,399 / 6,298 / 6,303), stratified on "
      "(category, sentiment).")
-para("Helpful = 1 if at least 75% of votes found the review helpful (51% / 49% balance on test). "
+para("Helpful = 1 if at least 75% of votes found the review helpful (49.5% helpful on test). "
      "It is a property of the text itself (detail, specificity, balance), it is distinct from polarity, and it is useful "
      "downstream: the explanation can tell a shopper whether the review is worth reading.", "Derived task. ")
 para("", "Preprocessing pipeline (implemented in src/ragpipe/preprocess.py):")
@@ -134,13 +138,13 @@ bullet(" HTML entities are unescaped, tags and URLs removed, text lowercased and
        "punctuation are kept on purpose, because 'not', '!' and '?' carry sentiment.", "Cleaning:")
 bullet(" a regex word tokenizer keeps internal apostrophes (doesn't stays one negation token) and splits each "
        "punctuation mark into its own token.", "Tokenisation:")
-bullet(" built from the training split only (min frequency 3, max 25k types), which gives 21,183 types. "
-       "Validation/test words never enter it, and unseen words map to <unk>. OOV rate: 1.12% val, 1.19% test.",
+bullet(" built from the training split only (min frequency 3, max 25k types), which gives 22,664 types. "
+       "Validation/test words never enter it, and unseen words map to <unk>. OOV rate: 1.09% val, 1.04% test.",
        "Vocabulary:")
 bullet(" ids are truncated to MAX_LEN = 256 (keeping the start, where the verdict usually is) and right-padded with "
-       "<pad> = 0, along with an attention mask. 256 tokens keep 81.5% of reviews whole (median length 106), "
+       "<pad> = 0, along with an attention mask. 256 tokens keep 81.5% of reviews whole (median length 107), "
        "while O(T²) attention stays affordable. The sweep confirms the choice: MAX_LEN = 128 lowered validation "
-       "sentiment F1 from 0.627 to 0.621.", "Numericalisation, padding and truncation:")
+       "sentiment F1 from 0.646 to 0.621.", "Numericalisation, padding and truncation:")
 
 # ---------------------------------------------------------------- 3. encoder
 doc.add_heading("3. Part A: Multi-task encoder", level=1)
@@ -149,7 +153,7 @@ para("Token and learned positional embeddings feed N pre-LN Transformer blocks (
      "which gives the embedding e. Two MLP heads on e predict sentiment and helpfulness. Mean pooling (rather than a "
      "[CLS] token) makes e summarise the whole review, which is what retrieval needs, and the padding mask guarantees "
      "that <pad> never contributes (unit-tested).", "Architecture. ")
-para("L = CE_sent (inverse-frequency class weights 1.11 / 1.33 / 0.74) + λ·CE_help, with λ = 1. The weights boost "
+para("L = CE_sent (inverse-frequency class weights 1.11 / 1.37 / 0.73) + λ·CE_help, with λ = 1. The weights boost "
      "the hard neutral class. Sharing one encoder forces e to encode both polarity and how informative a review is. "
      "Optimisation uses AdamW (weight decay 0.01), 1 warm-up epoch then cosine decay, gradient clipping at 1.0 and fp16 "
      "autocast. Early stopping uses validation macro-F1_sent + macro-F1_help (patience 3), and the best checkpoint is "
@@ -164,14 +168,14 @@ et = et.assign(**{c: et[c].map(f4) for c in ["val sent F1", "val help F1"]},
 table(et, "Table 1. Encoder hyperparameter sweep (base: d_model 256, 4 layers, 4 heads, d_ff 512, dropout 0.1, "
           "lr 5e-4, batch 64, MAX_LEN 256, λ 1; 4 epochs each; validation split).",
       widths=[4.4, 1.7, 1.4, 2.0, 2.0, 2.0, 1.5])
-para("Every factor was varied once against the base. A lower learning rate (1e-4) gave the largest gain in "
-     "sentiment F1 (+0.017): with 25k examples the model overfits after 2-3 epochs, and a gentler step size finds a "
-     "better optimum before that. A smaller width (d_model 128, d_ff 256, 3.3M params) also helped (+0.014), which "
-     "confirms that the base model is over-parameterised for this data size. Depth 6 helped slightly, while depth 2 "
-     "and a shorter MAX_LEN hurt. More heads and dropout 0.3 changed little. λ = 0.5 did not help either task, so the "
-     "tasks were kept equally weighted. The final encoder combines the helpful changes, one per factor "
-     "(d_model 128, d_ff 256, 6 layers, lr 1e-4, batch 32; 3.57M parameters). It peaked at epoch 3, and training "
-     "stopped at epoch 6 when validation loss kept rising while training loss fell (Figure 1).",
+para("Every factor was varied once against the base. Only the lower learning rate (1e-4) improved both tasks "
+     "(sentiment F1 +0.004, helpfulness F1 +0.003): the model overfits after 2-3 epochs, and a gentler step size finds "
+     "a better optimum before that. Every other change lowered validation sentiment F1. A shorter MAX_LEN cost the "
+     "most (-0.025), so the full review matters. Depth 2 or 6, a narrower model, eight heads, dropout 0.3, batch 32 "
+     "and λ = 0.5 all gave small losses, so the tasks stay equally weighted. In the first run (36k reviews) the "
+     "narrower d_model 128 had helped; with 17% more training data the full width is no longer over-parameterised. "
+     "The final encoder is therefore the base with lr 1e-4 (d_model 256, 4 layers; 8.11M parameters). It peaked at "
+     "epoch 2, and training stopped at epoch 5 when validation loss kept rising while training loss fell (Figure 1).",
      "Tuning analysis. ")
 
 sr = enc_test["sentiment_report"]
@@ -184,17 +188,17 @@ enc_tbl = pd.DataFrame([
      f3(enc_test["majority_baseline_helpful_accuracy"]),
      f"not {f3(hr['not helpful']['f1-score'])} · helpful {f3(hr['helpful']['f1-score'])}"],
 ], columns=["task", "test acc", "macro-F1", "majority acc", "per-class F1"])
-table(enc_tbl, "Table 2. Encoder test-set results (5,403 reviews).", widths=[3.4, 1.8, 1.8, 2.2, 6.5])
-figure("encoder_learning_curves.png", "Figure 1. Encoder learning curves (loss, sentiment and helpfulness F1).", 12.5)
-para("Sentiment beats the majority baseline by 21 points of accuracy. Neutral is the weak class (F1 0.47): 3-star "
+table(enc_tbl, "Table 2. Encoder test-set results (6,303 reviews).", widths=[3.4, 1.8, 1.8, 2.2, 6.5])
+figure("encoder_learning_curves.png", "Figure 1. Encoder learning curves (loss, sentiment and helpfulness F1).", 10)
+para("Sentiment beats the majority baseline by 21 points of accuracy. Neutral is the weak class (F1 0.44): 3-star "
      "reviews mix praise and complaint, and they get confused with both neighbours (see the confusion matrices in "
-     "results/). Helpfulness is a much harder, noisier target (vote ratios are a social signal), but it is still 10 "
-     "points above chance. Accuracy is similar across categories (Beauty 0.650, Cell Phones 0.662, Sports 0.655).")
+     "results/). Helpfulness is a much harder, noisier target (vote ratios are a social signal), but it is still 12 "
+     "points above chance. By category, accuracy is Beauty 0.689, Cell Phones 0.681 and Sports 0.632.")
 
 # ---------------------------------------------------------------- 4. retrieval
 doc.add_heading("4. Part B: Retrieval module", level=1)
 para("Store: the encoder embedding of every training review. Query: the encoder embedding of a test review. "
-     "Vectors are L2-normalised once, so scoring all 25,197 candidates is one matrix product (exact search, "
+     "Vectors are L2-normalised once, so scoring all 29,399 candidates is one matrix product (exact search, "
      f"{ret_k.loc[0, 'ms/query']:.2f} ms/query). With no relevance ground truth, quality is measured by label "
      "agreement (precision@k of the same sentiment / category / helpfulness label) and by diversity (mean pairwise "
      "cosine distance among the k neighbours), against random retrieval and an untrained encoder.")
@@ -204,37 +208,41 @@ for c in ["P@k sentiment", "P@k category", "P@k helpful", "diversity"]:
 rk["k"] = rk["k"].astype(str)
 table(rk, "Table 3. Retrieval quality on the test queries (full table for k = 1..20 in results/retrieval_quality_vs_k.csv).",
       widths=[4.6, 1, 2.4, 2.4, 2.4, 2])
-figure("retrieval_k_analysis.png", "Figure 2. Relevance (precision@k) and diversity as k grows.", 10)
-para("Retrieval is clearly semantic in the sentiment sense: P@3 for sentiment is 0.625, against 0.356 for random "
-     "and 0.378 for the untrained encoder. In the qualitative examples (notebook §5.3), a negative Beauty query "
-     "('Not as advertised… smells like chemicals') retrieves three negative Beauty complaints, and a positive yoga-towel "
-     "review retrieves enthusiastic positive reviews. The examples also show the main limitation. The embedding was trained "
-     "for sentiment and helpfulness, not for topic, so neighbours often come from the wrong product domain: a positive "
-     "towel review retrieves a phone case. Category precision (0.38) is even below the untrained encoder (0.41), whose "
-     "embeddings still reflect raw word overlap. A neutral query in §5.3 retrieves three negative reviews, which mirrors the "
-     "encoder's own confusions, so retrieval cannot correct an encoder error. It tends to reinforce it.",
+figure("retrieval_k_analysis.png", "Figure 2. Relevance (precision@k) and diversity as k grows.", 7.5)
+para("Retrieval is clearly semantic in the sentiment sense: P@3 for sentiment is 0.614, against 0.359 for random "
+     "and 0.389 for the untrained encoder. In the qualitative examples (notebook §5.3), a negative Sports query about "
+     "rubber straps that snapped retrieves failure reports ('Only lasted for 5 months', a charger that quit after a few "
+     "days), and a neutral Beauty query retrieves hedged neutral reviews ('Misleading, but not a bad case', 'average hand "
+     "cream'). The examples also show the main limitation. The embedding was trained for sentiment and helpfulness, not "
+     "for topic, so neighbours often come from the wrong product domain: the strap query retrieves a phone charger and "
+     "the shampoo query a phone case. Category precision (0.415) is below the untrained encoder (0.461), whose "
+     "embeddings still reflect raw word overlap. A neutral Sports query ('Doesn't work on balance/yoga balls') retrieves "
+     "three negative reviews, which mirrors the encoder's own confusions, so retrieval cannot correct an encoder error. "
+     "It tends to reinforce it.",
      "Is retrieval meaningful? ")
-para("The embeddings occupy a narrow cone: norms are almost constant (11.28 ± 0.02) and top-k cosine similarities "
-     "are about 0.99. Because the norms are constant, cosine, dot product and Euclidean distance give practically "
+para("The embeddings occupy a narrow cone: norms are almost constant (15.89 ± 0.02) and top-k cosine similarities "
+     "are about 0.98. Because the norms are constant, cosine, dot product and Euclidean distance give practically "
      f"identical rankings (sentiment P@5 {f3(ret_sim.loc[0, 'P@k sentiment'])} / {f3(ret_sim.loc[1, 'P@k sentiment'])} / "
-     f"{f3(ret_sim.loc[2, 'P@k sentiment'])}), and no hub effect appears (≈6% of hits land on the top-1% most "
+     f"{f3(ret_sim.loc[2, 'P@k sentiment'])}), and no hub effect appears (≈7% of hits land on the top-1% most "
      "retrieved items for all three). Cosine was kept because it is invariant to norm by construction, which would "
-     "matter if a retrained encoder produced uneven norms. Precision barely changes from k = 1 to k = 20 (0.623 → 0.617) "
+     "matter if a retrained encoder produced uneven norms. Precision barely changes from k = 1 to k = 20 (0.616 → 0.613) "
      "while diversity rises slowly. k = 3 gives the decoder several agreeing examples at a cost of about 33 tokens each. "
      "A larger k would lengthen the context quadratically for little extra signal.",
      "Similarity metric and k. ")
 para("(i) add a contrastive or topic objective (e.g. category or product-ID positives) so that neighbours share the "
      "product type as well as the polarity; (ii) add a whitening or centering step to spread the cone; (iii) hybrid "
      "lexical + dense scoring (BM25 + cosine); (iv) MMR re-ranking for diversity. An approximate index (FAISS/HNSW) "
-     "only becomes necessary beyond about 10⁶ items, since exact search here costs 0.17 ms.", "Improvements. ")
+     f"only becomes necessary beyond about 10⁶ items, since exact search here costs {ret_k.loc[0, 'ms/query']:.2f} ms.", "Improvements. ")
 
 # ---------------------------------------------------------------- 5. decoder
 doc.add_heading("5. Part C: Decoder for explanation generation", level=1)
 para("The dataset has no human explanations, so the references are synthesised from signals that are all visible in "
      "the decoder input. Template: “the review is <sentiment> because the customer says \" <title> \" and mentions <w1> and "
      "<w2> . <helpfulness sentence> .” Here w1 and w2 are the two words of the truncated review most indicative of the "
-     "label (smoothed log-odds fitted on training data). Gold labels are used for train/val. On test, the reference is "
-     "built from the encoder's predicted labels, because the task is to explain the predicted sentiment. "
+     "label (smoothed log-odds fitted on training data). On test, the reference is built from the encoder's predicted "
+     "labels, because the task is to explain the predicted sentiment. Since the decoder sees only predicted labels at "
+     "test time, 30% of training prompts also carry the encoder's predicted labels (with references built from them), "
+     "and the rest carry gold labels. This teaches the decoder to explain whatever label it is given. Validation uses gold labels. "
      "Retrieval is never used to build a reference, so the RAG and no-retrieval decoders share identical targets.",
      "Reference explanations. ")
 para("<bos> <title> t1…t20 <review> r1…r96 <sentiment> LABEL <helpful> H <ctx> <ex> L1 e1…e32 <ex> L2 … <ex> L3 … "
@@ -246,6 +254,14 @@ para("Decoder-only pre-LN Transformer with tied input/output embeddings. A lower
      "holds during teacher-forced training and during generation, and is unit-tested by checking that outputs at earlier "
      "positions do not change when later tokens change. Generation is autoregressive (greedy, max 60 tokens, stops at "
      "<eos>) and each step conditions on all previously generated tokens.", "Architecture and causality. ")
+REP = pen.loc[pen.val_rougeL >= pen.val_rougeL.max() - 1e-3, "repetition_penalty"].max()
+para("Greedy decoding sometimes repeated a keyword ('mentions cord and cord'). A repetition penalty (Keskar et al., "
+     "2019) divides the positive logits of tokens the decoder has already generated, while prompt tokens stay "
+     "unpenalised so copying from the review still works. Tuned on 200 validation reviews (ROUGE-L): "
+     + "; ".join(f"{r.repetition_penalty:g} → ROUGE-L {r.val_rougeL:.4f}, repeated keyword {r.outputs_with_repeated_keyword:.1%}"
+                 for r in pen.itertuples())
+     + f". ROUGE-L is flat up to 1.5, so the strongest penalty within 0.001 of the best was kept "
+     f"({REP:g}), which removes nearly all duplicated keywords.", "Decoding. ")
 
 dt = dec_tune[["config", "params_M", "train_ppl", "val_ppl", "sec_per_epoch"]].copy()
 dt.columns = ["config (one change vs base)", "params (M)", "train ppl", "val ppl", "s/epoch"]
@@ -256,14 +272,15 @@ table(dt, "Table 4. Decoder sweep (RAG variant; base: d_model 256, 4 layers, 4 h
       widths=[5.2, 2, 2, 2, 2])
 best_rag, best_base = dec_rag.loc[dec_rag.val_ppl.idxmin()], dec_base.loc[dec_base.val_ppl.idxmin()]
 para("Under a short 3-epoch budget, anything that speeds up learning wins. The wider model (d_model 384, 14.9M "
-     "params) reached the lowest validation perplexity (1.309), with lr 1e-3 close behind (1.347). Lower lr (2e-4), "
-     "dropout 0.2 and a larger batch (64, i.e. half the updates) all slowed convergence markedly (val ppl ≈1.87-2.19). "
-     "Two layers beat both four and six, a sign that the template-like targets need little depth. Eight heads (dim "
-     "32 each) gave no gain over four. Cutting the review to 48 tokens hurt slightly (1.552 vs 1.542), because the "
-     "keywords must be found in the review. The widest configuration was selected and used for both decoders. "
+     "params) reached the lowest validation perplexity (1.265), with lr 1e-3 next (1.331). Lower lr (2e-4), "
+     "dropout 0.2 and a larger batch (64, i.e. half the updates) all slowed convergence markedly (val ppl ≈1.64-2.00). "
+     "Depth mattered little: two and six layers were both slightly worse than four (1.406 / 1.403 vs 1.390), a sign "
+     "that the template-like targets need little depth. Eight heads (dim 32 each) gave a marginal gain (1.379). "
+     "Cutting the review to 48 tokens hurt (1.512), because the keywords must be found in the review. The widest "
+     "configuration was selected and used for both decoders. "
      f"Final training (early stopping, patience 2): RAG best val ppl {best_rag.val_ppl:.3f} at epoch {int(best_rag.epoch)}; "
      f"baseline {best_base.val_ppl:.3f} at epoch {int(best_base.epoch)} (Figure 3).", "Tuning analysis. ")
-figure("decoder_learning_curves.png", "Figure 3. Decoder token NLL and validation perplexity, RAG vs no-retrieval baseline.", 10.5)
+figure("decoder_learning_curves.png", "Figure 3. Decoder token NLL and validation perplexity, RAG vs no-retrieval baseline.", 8)
 
 # ---------------------------------------------------------------- 6. ablation
 doc.add_heading("6. Evaluation and RAG ablation", level=1)
@@ -275,29 +292,52 @@ ab = pd.DataFrame([
      f3(base_g.label_consistency), f4(base_g.grounding), f4(base_g.distinct2)],
     ["RAG + random context", f4(ppl.iloc[2, 0]), "-", "-", "-", "-", "-", "-"],
 ], columns=["system", "test ppl (gold)", "test ppl (pred)", "ROUGE-L", "BLEU-4", "label cons.", "grounding", "distinct-2"])
-table(ab, "Table 5. RAG ablation on the test set. Perplexity on all 5,403 reviews; generation metrics on 500 reviews "
-          "(full pipeline: predicted labels, greedy decoding).", widths=[3.8, 1.8, 1.8, 1.6, 1.6, 1.6, 1.7, 1.7], font=8)
-gain = ppl.iloc[1, 0] - ppl.iloc[0, 0]
-rand_gain = ppl.iloc[1, 0] - ppl.iloc[2, 0]
-para(f"With retrieved context, test perplexity drops from {ppl.iloc[1,0]:.4f} to {ppl.iloc[0,0]:.4f} with gold labels "
-     f"and from {ppl.iloc[1,1]:.4f} to {ppl.iloc[0,1]:.4f} in the full pipeline. The generated explanations are slightly "
-     f"better on every axis: ROUGE-L +{rag_g.rougeL-base_g.rougeL:.4f}, BLEU-4 +{rag_g.bleu4-base_g.bleu4:.4f}, "
-     f"grounding +{rag_g.grounding-base_g.grounding:.4f}, i.e. fewer content words that appear in neither the review nor "
-     "the context. Both systems state the predicted label in more than 99% of outputs.", "Result. ")
-para(f"The gains are small, and the random-context control shows how much of them is due to retrieval relevance. "
-     f"Feeding the RAG decoder three random training reviews raises its perplexity to {ppl.iloc[2,0]:.4f}, which "
-     f"removes only {(ppl.iloc[2,0]-ppl.iloc[0,0])/gain:.0%} of its advantage. So the model does read the retrieved "
-     "content, but most of the RAG-vs-baseline gap comes from training with longer, noisier contexts "
-     "(a regularisation effect) rather than from the relevance of the neighbours. This is expected from the design: "
-     "the reference is fully determined by the review, its title and the labels, so retrieval can only help with the "
-     "keyword slots, as supporting evidence for which words carry the sentiment. Perplexities near 1.2 reflect the "
-     "templated targets: the only real uncertainty lies in the title copy and the two keywords. Retrieval quality "
-     "bounds what RAG can contribute. Neighbours agree with the query sentiment only 62% of the time and often come "
-     "from another product domain, so their words are rarely the right keywords for the query.",
+table(ab, "Table 5. RAG ablation on the test set. Perplexity on all 6,303 reviews; generation metrics on 500 reviews "
+          "(full pipeline: predicted labels, greedy decoding with the tuned repetition penalty).", widths=[3.8, 1.8, 1.8, 1.6, 1.6, 1.6, 1.7, 1.7], font=8)
+para(f"With gold labels in the prompt, the two decoders are now tied ({ppl.iloc[0,0]:.4f} vs {ppl.iloc[1,0]:.4f}). "
+     f"In the full pipeline, where the labels come from the encoder, RAG is better ({ppl.iloc[0,1]:.4f} vs "
+     f"{ppl.iloc[1,1]:.4f}). The generated explanations are also slightly better with retrieval: ROUGE-L "
+     f"+{rag_g.rougeL-base_g.rougeL:.4f}, BLEU-4 +{rag_g.bleu4-base_g.bleu4:.4f}, grounding "
+     f"+{rag_g.grounding-base_g.grounding:.4f} (fewer content words that appear in neither the review nor the context). "
+     "Both systems state the predicted label in more than 99% of outputs.", "Result. ")
+para(f"The gains are small, and the controls explain why. Feeding the RAG decoder three random training reviews "
+     f"raises its gold-label perplexity to {ppl.iloc[2,0]:.4f}, above the no-retrieval baseline, so the model does read "
+     "the context and irrelevant neighbours actively hurt. Relevant neighbours help only where the prompt label is "
+     "noisy. With predicted labels, the retrieved reviews and their sentiment labels give a second, independent signal "
+     "for which words carry the sentiment. With gold labels they add nothing the label does not already say. "
+     "By design the reference is fixed by the review, title and labels, so retrieval can only help with the two "
+     "keyword slots (perplexities near 1.2 reflect these templated targets). Retrieval quality also bounds RAG. "
+     f"Neighbours agree with the query sentiment only {ret_k.loc[3, 'P@k sentiment']:.0%} of the time and often come "
+     "from another product domain, so their words are rarely the right keywords for the query (third example below). "
+     "The penalty also has a cost on test. Against plain greedy decoding in the same run, it removes "
+     "duplicated keywords but lowers grounding (RAG 0.941 → 0.902), because the word replacing a blocked repeat is often "
+     "not in the review, a cost that validation ROUGE-L did not reveal.",
      "Honest analysis. ")
 
-doc.add_heading("Generated examples (full pipeline, predicted labels)", level=2)
-for ex in examples:
+r1 = json.loads((RES / "run1_summary.json").read_text())
+pair = lambda a, b: f"{a:.4f} / {b:.4f}"
+it = pd.DataFrame([
+    ["training reviews", "25,197", f"{len(pd.read_csv(RES / 'train_index.csv')):,}"],
+    ["encoder sentiment / helpfulness macro-F1", pair(r1["sent_f1"], r1["help_f1"]),
+     pair(enc_test["test_sentiment_macro_f1"], enc_test["test_helpful_macro_f1"])],
+    ["test ppl, predicted labels (RAG / base)", pair(r1["rag_ppl_pred"], r1["base_ppl_pred"]), pair(ppl.iloc[0, 1], ppl.iloc[1, 1])],
+    ["test ppl, gold labels (RAG / base)", pair(r1["rag_ppl_gold"], r1["base_ppl_gold"]), pair(ppl.iloc[0, 0], ppl.iloc[1, 0])],
+    ["ROUGE-L (RAG / base)", pair(r1["rag_rougeL"], r1["base_rougeL"]), pair(rag_g.rougeL, base_g.rougeL)],
+    ["grounding (RAG / base)", pair(r1["rag_grounding"], r1["base_grounding"]), pair(rag_g.grounding, base_g.grounding)],
+], columns=["metric (test set)", "run 1", "run 2 (final)"])
+table(it, "Table 6. Iteration. Run 1: 12k reviews per category, decoder trained on gold labels only, plain greedy "
+          "decoding. Run 2: 14k per category, 30% predicted-label prompts, tuned repetition penalty.",
+      widths=[7.2, 4.5, 4.5])
+para("The 17% larger dataset did not raise sentiment macro-F1 (0.630 → 0.628), but it improved accuracy "
+     "(0.656 → 0.667) and helpfulness F1 (0.607 → 0.624). It also changed the sweep's verdict on model width (Section 3). "
+     "Training the decoder partly on predicted labels left full-pipeline perplexity almost unchanged (RAG 1.187 → 1.190), "
+     "so the decoder was already robust to label noise. The gold-label RAG gap vanished (0.018 → 0.0001): it was "
+     "mostly training noise and regularisation, not retrieval. Only the predicted-label gap, where retrieval adds real "
+     "information, survived. ROUGE-L and BLEU-4 rose for both systems, and the repetition penalty removed the duplicated keywords at "
+     "a cost in grounding.", "What the second run changed. ")
+
+doc.add_heading("Generated examples (full pipeline, predicted labels; all six in notebook §6.7)", level=2)
+for ex in [examples[i] for i in (0, 1, 3, 5)]:  # 4 of the 6 notebook examples, for length
     p = doc.add_paragraph()
     p.paragraph_format.space_after = Pt(1)
     p.add_run(ex["header"] + "  ").bold = True
@@ -309,7 +349,8 @@ for ex in examples:
         q.paragraph_format.left_indent = Cm(0.5)
         q.paragraph_format.space_after = Pt(0)
         q.add_run(f"{k}: ").bold = True
-        q.add_run(ex[k.lower()])
+        txt = ex[k.lower()]
+        q.add_run(txt if len(txt) <= 270 else txt[:270].rsplit(" ", 1)[0] + " …")
         for r in q.runs:
             r.font.size = Pt(7.5)
     c = doc.add_paragraph(ex["comment"])
@@ -320,11 +361,10 @@ for ex in examples:
 doc.add_heading("7. Conclusions and limitations", level=1)
 para("The pipeline works end to end. The encoder classifies sentiment well above chance (macro-F1 0.63) and gives "
      "sentiment-coherent embeddings. Retrieval finds same-polarity neighbours at 1.7 times the random rate. The causal "
-     "decoder produces fluent, label-consistent, well-grounded explanations, and retrieved context gives a small but "
-     "consistent improvement. The main limitations: the explanations are templated (synthetic references were "
-     "unavoidable without human-written rationales), the embedding ignores product topic, and neutral reviews remain "
-     "hard for every stage. A retrieval objective that also models topic, and references with more free-form "
-     "rationales, are the most promising next steps, because together they would give retrieval more to contribute.")
+     "decoder produces fluent, label-consistent explanations, and retrieved context gives a small improvement exactly "
+     "where it should: when the label it must explain is the encoder's noisy prediction. The main limitations: the explanations are templated (no human rationales exist), the "
+     "embedding ignores product topic, and neutral reviews remain hard for every stage. A topic-aware retrieval "
+     "objective and freer-form references are the most promising next steps.")
 
 OUT.parent.mkdir(exist_ok=True)
 doc.save(OUT)
