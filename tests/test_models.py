@@ -64,6 +64,31 @@ def test_generate_respects_max_new_tokens():
     assert out == [2, 3, 4]
 
 
+class RepeatStub(torch.nn.Module):
+    """Prefers token 4, then token 5 slightly less; 6 is <eos> once anything was generated twice."""
+    def __init__(self, vocab=10):
+        super().__init__()
+        self.vocab, self.cfg = vocab, type("C", (), {"max_len": 64})()
+
+    def forward(self, ids):
+        logits = torch.full((1, ids.size(1), self.vocab), -5.0)
+        logits[0, -1, 4], logits[0, -1, 5] = 3.0, 2.0
+        if ids.size(1) >= 3:
+            logits[0, -1, 6] = 2.5
+        return logits
+
+
+def test_repetition_penalty_discourages_already_generated_tokens():
+    assert generate(RepeatStub(), [1], max_new_tokens=2, eos_id=6) == [4, 4]
+    # 4 was generated once, so its logit drops from 3.0 to 1.5 and 5 (2.0) wins
+    assert generate(RepeatStub(), [1], max_new_tokens=2, eos_id=6, repetition_penalty=2.0) == [4, 5]
+
+
+def test_repetition_penalty_ignores_prompt_tokens():
+    # token 4 is in the prompt but was never generated, so it is still chosen first
+    assert generate(RepeatStub(), [4], max_new_tokens=1, eos_id=6, repetition_penalty=2.0) == [4]
+
+
 def test_generate_with_real_decoder_returns_valid_token_ids():
     dec = _decoder()
     out = generate(dec, [2, 5, 6], max_new_tokens=5, eos_id=3)

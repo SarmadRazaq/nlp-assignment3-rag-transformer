@@ -95,15 +95,23 @@ class DecoderLM(nn.Module):
 
 @torch.no_grad()
 def generate(model, prompt_ids, max_new_tokens, eos_id, temperature=0.0, top_k=None,
-             device="cpu"):
+             device="cpu", repetition_penalty=1.0):
     """Autoregressive decoding: append one token at a time, re-feeding the whole
     sequence so far (cropped to the model's context window). temperature=0 -> greedy.
+    repetition_penalty > 1 (Keskar et al., 2019) makes tokens already *generated* less
+    likely: their positive logits are divided by it and negative ones multiplied.
+    Prompt tokens are not penalised, so copying from the review stays possible.
     Returns only the newly generated ids (including <eos> if produced)."""
     ids = list(prompt_ids)
     new = []
     for _ in range(max_new_tokens):
         ctx = torch.tensor([ids[-model.cfg.max_len:]], device=device)
         logits = model(ctx)[0, -1]
+        if repetition_penalty != 1.0 and new:
+            seen = torch.tensor(sorted(set(new)), device=logits.device)
+            vals = logits[seen]
+            logits = logits.clone()
+            logits[seen] = torch.where(vals > 0, vals / repetition_penalty, vals * repetition_penalty)
         if temperature and temperature > 0:
             logits = logits / temperature
             if top_k:

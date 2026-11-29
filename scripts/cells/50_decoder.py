@@ -204,8 +204,9 @@ ppl_df.to_csv(RESULTS_DIR / "decoder_test_perplexity.csv", index=False)
 display(ppl_df.round(3))
 
 # %% [markdown]
-# ### 6.6 Generation quality (full pipeline: predicted labels, greedy decoding)
-# The metrics below are computed on 500 test reviews. **ROUGE-L / BLEU-4** measure overlap with
+# ### 6.6 Generation quality (full pipeline: predicted labels, greedy decoding with a tuned repetition penalty)
+# Decoding is greedy. A repetition penalty on already-generated tokens is first tuned on validation
+# (it targets duplicated keywords such as "mentions cord and cord"). The metrics below are computed on 500 test reviews. **ROUGE-L / BLEU-4** measure overlap with
 # the reference explanation. **Label consistency** is the share of explanations that state the
 # predicted sentiment. **Title recall** is the share of reference-title tokens reproduced.
 # **Grounding** is the share of generated content words that occur in the review or the retrieved
@@ -220,14 +221,33 @@ N_GEN = 500
 gen_idx = np.random.RandomState(SEED).choice(len(test_df), N_GEN, replace=False)
 
 
-def explain_one(variant, i, sent, helpful):
-    retrieved = [train_neigh[j] for j in ret_ids["test"][i]] if variant == "rag" else None
-    prompt = build_prompt(test_df["tokens"].iloc[i], int(sent), int(helpful), retrieved, PCFG,
-                          title_tokens=test_df["title_tokens"].iloc[i])
+def explain_one(variant, i, sent, helpful, split="test", penalty=1.0):
+    d = {"val": val_df, "test": test_df}[split]
+    retrieved = [train_neigh[j] for j in ret_ids[split][i]] if variant == "rag" else None
+    prompt = build_prompt(d["tokens"].iloc[i], int(sent), int(helpful), retrieved, PCFG,
+                          title_tokens=d["title_tokens"].iloc[i])
     out = generate(decoders[variant], dec_vocab.encode(prompt), max_new_tokens=60,
-                   eos_id=dec_vocab.eos_id, device=DEVICE)
+                   eos_id=dec_vocab.eos_id, device=DEVICE, repetition_penalty=penalty)
     return dec_vocab.decode(out).split(), prompt
 
+
+# repetition penalty, tuned on 200 validation reviews (RAG decoder, gold labels, ROUGE-L vs reference).
+# It only touches tokens the decoder has already generated, e.g. the duplicated keyword in "mentions cord and cord".
+val_idx = np.random.RandomState(SEED).choice(len(val_df), 200, replace=False)
+pen_rows = []
+for pen in (1.0, 1.2, 1.5, 2.0):
+    hyps = [explain_one("rag", i, val_df["sentiment"].iloc[i], val_df["helpful"].iloc[i], "val", pen)[0] for i in val_idx]
+    refs = [val_df["ref_tokens"].iloc[i] for i in val_idx]
+    pen_rows.append({"repetition_penalty": pen, "val_rougeL": np.mean([rouge_l(h, r) for h, r in zip(hyps, refs)]),
+                     "val_bleu4": np.mean([bleu(h, r) for h, r in zip(hyps, refs)]),
+                     "outputs_with_repeated_keyword": np.mean([(h[h.index("mentions") + 1] == h[h.index("mentions") + 3])
+                                                               if "mentions" in h and len(h) > h.index("mentions") + 3 else False
+                                                               for h in hyps])})
+pen_df = pd.DataFrame(pen_rows)
+pen_df.to_csv(RESULTS_DIR / "decoding_penalty_tuning.csv", index=False)
+display(pen_df.round(4))
+REP_PENALTY = float(pen_df.loc[pen_df["val_rougeL"].idxmax(), "repetition_penalty"])
+print("chosen repetition penalty:", REP_PENALTY)
 
 gen_rows = []
 t0 = time.time()
@@ -236,7 +256,7 @@ for i in gen_idx:
     ref = test_df["ref_tokens_pred"].iloc[i]  # explanation of the *predicted* labels
     title = set(test_df["title_tokens"].iloc[i])
     for variant in ("rag", "base"):
-        hyp, prompt = explain_one(variant, i, s_pred, h_pred)
+        hyp, prompt = explain_one(variant, i, s_pred, h_pred, penalty=REP_PENALTY)
         content = [w for w in hyp if w not in TEMPLATE_WORDS and w.isalpha()]
         support = set(prompt)
         gen_rows.append({"idx": i, "variant": variant, "generated": " ".join(hyp), "reference": " ".join(ref),
