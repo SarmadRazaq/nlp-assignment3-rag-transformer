@@ -1,0 +1,20 @@
+{
+ "description": "Run 1 (12k reviews/category, decoder trained on gold labels only, no repetition penalty)",
+ "sent_acc": 0.6559318896909124,
+ "sent_f1": 0.629710824077391,
+ "help_acc": 0.6092911345548769,
+ "help_f1": 0.6068930433501383,
+ "rag_ppl_pred": 1.1868361591804841,
+ "base_ppl_pred": 1.204243511155814,
+ "rag_ppl_gold": 1.2028784124981953,
+ "random_ctx_ppl_gold": 1.2065719276595495,
+ "base_ppl_gold": 1.2205188642646774,
+ "rag_rougeL": 0.9687567817105796,
+ "rag_bleu4": 0.9209495320469466,
+ "rag_label_consistency": 0.996,
+ "rag_grounding": 0.9357186063936064,
+ "base_rougeL": 0.9657889630436084,
+ "base_bleu4": 0.9128458797702299,
+ "base_label_consistency": 0.994,
+ "base_grounding": 0.9296340254516725
+}
