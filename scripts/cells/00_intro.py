@@ -17,7 +17,8 @@
 #    `Cell_Phones_and_Accessories_5.json`, `Sports_and_Outdoors_5.json`
 #    (from https://nijianmo.github.io/amazon/index.html).
 # 2. Install the dependencies: `pip install torch numpy pandas matplotlib seaborn scikit-learn`
-#    (a CUDA build of torch is strongly recommended; this notebook ran on an RTX 3050 6 GB).
+#    (a CUDA build of torch is strongly recommended; the submitted outputs were produced on an
+#    AWS g5.xlarge with an NVIDIA A10G 24 GB).
 # 3. Run all cells top to bottom (**Kernel → Restart & Run All**).
 #    * `RUN_TUNING = True` re-runs the hyperparameter sweeps (~adds 30-40 min on the GPU). With
 #      `False`, the saved sweep logs in `results/` are loaded and shown instead.
