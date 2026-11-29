@@ -34,7 +34,7 @@ sec = doc.sections[0]
 sec.left_margin = sec.right_margin = Cm(1.6)
 sec.top_margin = sec.bottom_margin = Cm(1.2)
 st = doc.styles["Normal"]
-st.font.name, st.font.size = "Calibri", Pt(9.5)
+st.font.name, st.font.size = "Calibri", Pt(9.3)
 st.paragraph_format.space_after = Pt(3)
 for name, size in [("Heading 1", 13), ("Heading 2", 11)]:
     doc.styles[name].font.size = Pt(size)
@@ -308,7 +308,7 @@ para(f"The gains are small, and the controls explain why. Feeding the RAG decode
      "By design the reference is fixed by the review, title and labels, so retrieval can only help with the two "
      "keyword slots (perplexities near 1.2 reflect these templated targets). Retrieval quality also bounds RAG. "
      f"Neighbours agree with the query sentiment only {ret_k.loc[3, 'P@k sentiment']:.0%} of the time and often come "
-     "from another product domain, so their words are rarely the right keywords for the query (third example below). "
+     "from another product domain, so their words are rarely the right keywords for the query (fourth example below). "
      "The penalty also has a cost on test. Against plain greedy decoding in the same run, it removes "
      "duplicated keywords but lowers grounding (RAG 0.941 → 0.902), because the word replacing a blocked repeat is often "
      "not in the review, a cost that validation ROUGE-L did not reveal.",
@@ -337,7 +337,7 @@ para("The 17% larger dataset did not raise sentiment macro-F1 (0.630 → 0.628),
      "a cost in grounding.", "What the second run changed. ")
 
 doc.add_heading("Generated examples (full pipeline, predicted labels; all six in notebook §6.7)", level=2)
-for ex in [examples[i] for i in (0, 1, 3, 5)]:  # 4 of the 6 notebook examples, for length
+for ex in [examples[i] for i in (0, 1, 2, 3, 5)]:  # 5 of the 6 notebook examples, for length
     p = doc.add_paragraph()
     p.paragraph_format.space_after = Pt(1)
     p.add_run(ex["header"] + "  ").bold = True
@@ -352,10 +352,10 @@ for ex in [examples[i] for i in (0, 1, 3, 5)]:  # 4 of the 6 notebook examples, 
         txt = ex[k.lower()]
         q.add_run(txt if len(txt) <= 270 else txt[:270].rsplit(" ", 1)[0] + " …")
         for r in q.runs:
-            r.font.size = Pt(7.5)
+            r.font.size = Pt(7)
     c = doc.add_paragraph(ex["comment"])
     c.paragraph_format.left_indent = Cm(0.5)
-    c.runs[0].font.size = Pt(7.5)
+    c.runs[0].font.size = Pt(7)
     c.runs[0].italic = True
 
 doc.add_heading("7. Conclusions and limitations", level=1)
